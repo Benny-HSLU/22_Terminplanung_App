@@ -1,0 +1,7 @@
+planung.json
+planung.tmp
+.streamlit/secrets.toml
+__pycache__/
+.venv/
+venv/
+.idea/
