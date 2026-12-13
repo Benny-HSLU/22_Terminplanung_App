@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
 import json
 import re
 import threading
@@ -51,6 +52,9 @@ PERSONEN_START = [
     {"name": "Mohsen", "disziplin": "Tragwerksplanung"},
     {"name": "Benny", "disziplin": "DC"},
 ]
+
+# Ändert sich app.py (Update auf GitHub), wird der gemeinsame Planstand neu aufgebaut
+CODE_STAND = hashlib.sha1(Path(__file__).read_bytes()).hexdigest()
 
 # Streamlit Community Cloud legt den Code unter /mount/src/ ab
 AUF_STREAMLIT_CLOUD = str(Path(__file__).resolve()).startswith("/mount/src/")
@@ -211,8 +215,22 @@ class Planung:
         self.erledigte_ops = deque(maxlen=400)
         self.erledigte_set: set[str] = set()
         self.daten = startdaten()
+        self.code_stand = CODE_STAND
+        self.aktiv = True
         self._laden()
         threading.Thread(target=self._speicher_schleife, daemon=True).start()
+
+    def beenden(self):
+        """Vor einem Code-Update: Offenes sofort speichern und den Thread stoppen."""
+        self.aktiv = False
+        with self.lock:
+            offen = self.geladen and self.version != self.gespeicherte_version
+            daten = copy.deepcopy(self.daten)
+        if offen:
+            try:
+                self.speicher.speichern(daten)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _laden(self):
         """Stand vom Speicherort holen. Schlägt das fehl, wird NICHTS gespeichert,
@@ -391,8 +409,10 @@ class Planung:
     # -- Automatisches Speichern ------------------------------------------
 
     def _speicher_schleife(self):
-        while True:
+        while self.aktiv:
             time.sleep(1)
+            if not self.aktiv:
+                break
             if not self.geladen:
                 if time.time() - self.letzter_ladeversuch > 20:
                     self._laden()  # alle 20 s neu versuchen
@@ -420,8 +440,22 @@ class Planung:
 
 
 @st.cache_resource
+def _ablage() -> dict:
+    """Bleibt über alle Besucher und Code-Updates bestehen."""
+    return {"lock": threading.Lock(), "planung": None}
+
+
 def hole_planung() -> Planung:
-    return Planung(speicher_waehlen())
+    """Ein Planstand für alle. Nach einem Code-Update wird er neu aufgebaut,
+    vorher speichert der alte noch, was offen ist."""
+    ablage = _ablage()
+    with ablage["lock"]:
+        alt = ablage["planung"]
+        if alt is None or getattr(alt, "code_stand", None) != CODE_STAND:
+            if alt is not None and hasattr(alt, "beenden"):
+                alt.beenden()
+            ablage["planung"] = Planung(speicher_waehlen())
+        return ablage["planung"]
 
 
 planung = hole_planung()
