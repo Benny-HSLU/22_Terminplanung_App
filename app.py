@@ -52,6 +52,9 @@ PERSONEN_START = [
     {"name": "Benny", "disziplin": "DC"},
 ]
 
+# Streamlit Community Cloud legt den Code unter /mount/src/ ab
+AUF_STREAMLIT_CLOUD = str(Path(__file__).resolve()).startswith("/mount/src/")
+
 AKTUALISIERUNG_S = 2  # so oft holt jeder Browser den aktuellen Stand
 
 ELTERN_TYP = {"thema": None, "produkt": "thema", "abh": "produkt"}
@@ -199,19 +202,40 @@ class Planung:
         self.speicher = speicher
         self.lock = threading.Lock()
         self.fehler = ""
-        try:
-            daten = speicher.laden()
-        except Exception as e:  # noqa: BLE001
-            daten = None
-            self.fehler = f"Laden fehlgeschlagen: {e}"
-        self.daten = self._bereinigen(daten) if daten else startdaten()
+        self.geladen = False
         self.version = 1
-        self.gespeicherte_version = 1 if daten else 0
+        self.gespeicherte_version = 1
         self.letzte_aenderung = time.time()
         self.letzte_speicherung = 0.0
+        self.letzter_ladeversuch = 0.0
         self.erledigte_ops = deque(maxlen=400)
         self.erledigte_set: set[str] = set()
+        self.daten = startdaten()
+        self._laden()
         threading.Thread(target=self._speicher_schleife, daemon=True).start()
+
+    def _laden(self):
+        """Stand vom Speicherort holen. Schlägt das fehl, wird NICHTS gespeichert,
+        damit der echte Plan nie mit dem Beispiel überschrieben wird."""
+        self.letzter_ladeversuch = time.time()
+        try:
+            daten = self.speicher.laden()
+        except Exception as e:  # noqa: BLE001
+            with self.lock:
+                self.geladen = False
+                self.fehler = f"Laden fehlgeschlagen, Änderungen sind gesperrt: {e}"
+            return
+        with self.lock:
+            if daten:
+                self.daten = self._bereinigen(daten)
+                self.gespeicherte_version = self.version + 1
+            else:
+                # Datei gibt es noch nicht (erster Start): Beispiel anlegen und speichern
+                self.daten = startdaten()
+                self.gespeicherte_version = self.version
+            self.version += 1
+            self.geladen = True
+            self.fehler = ""
 
     # -- Hilfen ------------------------------------------------------------
 
@@ -245,7 +269,9 @@ class Planung:
             d["version"] = self.version
             d["applied"] = list(self.erledigte_ops)
         d["disziplinen"] = DISZIPLINEN
-        if self.fehler:
+        if not self.geladen:
+            d["status"] = "Keine Verbindung – Änderungen werden nicht übernommen"
+        elif self.fehler:
             d["status"] = "Fehler beim Speichern – Details links"
         elif ungespeichert:
             d["status"] = "Speichert …"
@@ -259,6 +285,8 @@ class Planung:
         if not isinstance(ops, list):
             return
         with self.lock:
+            if not self.geladen:
+                return
             geaendert = False
             for op in ops:
                 if not isinstance(op, dict):
@@ -342,6 +370,8 @@ class Planung:
     def person_hinzufuegen(self, name: str, disziplin: str):
         name = name.strip()[:60]
         with self.lock:
+            if not self.geladen:
+                return False
             if not name or any(p["name"] == name for p in self.daten["personen"]):
                 return False
             self.daten["personen"].append({"name": name, "disziplin": disziplin})
@@ -350,6 +380,8 @@ class Planung:
 
     def person_entfernen(self, name: str):
         with self.lock:
+            if not self.geladen:
+                return
             self.daten["personen"] = [p for p in self.daten["personen"] if p["name"] != name]
             for k in self.daten["knoten"]:
                 if k.get("person") == name:
@@ -361,6 +393,10 @@ class Planung:
     def _speicher_schleife(self):
         while True:
             time.sleep(1)
+            if not self.geladen:
+                if time.time() - self.letzter_ladeversuch > 20:
+                    self._laden()  # alle 20 s neu versuchen
+                continue
             with self.lock:
                 if self.version == self.gespeicherte_version:
                     continue
@@ -1005,6 +1041,8 @@ with st.sidebar:
 
     st.divider()
     st.caption(f"Speicherort: {planung.speicher.beschreibung}")
+    if AUF_STREAMLIT_CLOUD and isinstance(planung.speicher, LokalSpeicher):
+        st.error("Keine GitHub-Secrets gefunden: Änderungen gehen beim Neustart verloren.")
     if planung.fehler:
         st.error(planung.fehler)
     st.download_button(
@@ -1015,6 +1053,15 @@ with st.sidebar:
     )
 
 st.markdown("#### Termin- und Abhängigkeitsplanung")
+if AUF_STREAMLIT_CLOUD and isinstance(planung.speicher, LokalSpeicher):
+    st.error(
+        "**Achtung: Es wird nicht dauerhaft gespeichert.** In Streamlit Cloud fehlen die Secrets "
+        "`GITHUB_TOKEN` und `GITHUB_REPO` (genau so geschrieben). Ohne sie landet der Plan nur im "
+        "Container und ist nach dem Einschlafen der App weg. Eintragen unter *Manage app → Settings → Secrets*."
+    )
+elif not planung.geladen:
+    st.error(f"Der Plan konnte nicht von GitHub geladen werden. Bearbeiten ist gesperrt, "
+             f"bis die Verbindung klappt. Fehler: {planung.fehler}")
 
 
 @st.fragment(run_every=AKTUALISIERUNG_S)
