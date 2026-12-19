@@ -1,0 +1,106 @@
+{
+ "personen": [
+  {
+   "name": "Michelle",
+   "disziplin": "Architektur"
+  },
+  {
+   "name": "Fayun",
+   "disziplin": "Architektur"
+  },
+  {
+   "name": "Fee",
+   "disziplin": "Innenarchitektur"
+  },
+  {
+   "name": "Tobi",
+   "disziplin": "Innenarchitektur"
+  },
+  {
+   "name": "Simon",
+   "disziplin": "Gebäudetechnik"
+  },
+  {
+   "name": "Mohsen",
+   "disziplin": "Tragwerksplanung"
+  },
+  {
+   "name": "Benny",
+   "disziplin": "DC"
+  }
+ ],
+ "knoten": [
+  {
+   "id": "t1",
+   "typ": "thema",
+   "parent": null,
+   "titel": "Fassade",
+   "person": "",
+   "datum": "",
+   "erledigt": false
+  },
+  {
+   "id": "p1",
+   "typ": "produkt",
+   "parent": "t1",
+   "titel": "Fassadenschnitt 1:20",
+   "person": "Michelle",
+   "datum": "2027-01-15",
+   "erledigt": false
+  },
+  {
+   "id": "a1",
+   "typ": "abh",
+   "parent": "p1",
+   "titel": "Statik Konsolen",
+   "person": "Mohsen",
+   "datum": "2027-01-08",
+   "erledigt": false
+  },
+  {
+   "id": "a2",
+   "typ": "abh",
+   "parent": "p1",
+   "titel": "Storen-Typ festlegen",
+   "person": "Simon",
+   "datum": "2027-01-10",
+   "erledigt": false
+  },
+  {
+   "id": "p2",
+   "typ": "produkt",
+   "parent": "t1",
+   "titel": "Materialkonzept",
+   "person": "Fee",
+   "datum": "2027-01-22",
+   "erledigt": false
+  },
+  {
+   "id": "t2",
+   "typ": "thema",
+   "parent": null,
+   "titel": "Modell & Daten",
+   "person": "",
+   "datum": "",
+   "erledigt": false
+  },
+  {
+   "id": "p3",
+   "typ": "produkt",
+   "parent": "t2",
+   "titel": "IFC-Koordinationsmodell",
+   "person": "Benny",
+   "datum": "2027-01-20",
+   "erledigt": false
+  },
+  {
+   "id": "a3",
+   "typ": "abh",
+   "parent": "p3",
+   "titel": "Tragwerksmodell",
+   "person": "Mohsen",
+   "datum": "2027-01-13",
+   "erledigt": false
+  }
+ ]
+}
