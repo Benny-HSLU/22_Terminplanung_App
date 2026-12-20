@@ -55,7 +55,9 @@
    "titel": "Statik",
    "person": "",
    "datum": "",
-   "erledigt": false
+   "erledigt": false,
+   "x": 38.0,
+   "y": 565.0
   },
   {
    "id": "nmxlojg17bbhmx",
